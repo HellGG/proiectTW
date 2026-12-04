@@ -2,8 +2,9 @@
   "resource": "recipes",
   "title": "name",
   "done": "available",
+  "categories": "categories",
   "sample": {
     "courseType": "Dessert",
-    "menuCategory": "Dessert"
+    "category_id": 4
   }
 }

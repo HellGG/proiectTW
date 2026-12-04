@@ -1,21 +1,31 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { fetchRecipe } from '../api.js'
-import { COURSE_LABELS } from '../constants.js'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import RecipeForm from '../components/RecipeForm.jsx'
+import {
+  deleteRecipe,
+  fetchCategories,
+  fetchRecipe,
+  updateRecipe,
+} from '../api.js'
+import { COURSE_LABELS, formatCurrency } from '../constants.js'
 import styles from './RecipeDetailPage.module.css'
 
 export default function RecipeDetailPage() {
   const { id } = useParams()
+  const navigate = useNavigate()
   const [recipe, setRecipe] = useState(null)
+  const [categories, setCategories] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const [editing, setEditing] = useState(false)
 
   useEffect(() => {
     let ignore = false
-    fetchRecipe(id)
-      .then((data) => {
+    Promise.all([fetchRecipe(id), fetchCategories()])
+      .then(([recipeData, categoryData]) => {
         if (!ignore) {
-          setRecipe(data)
+          setRecipe(recipeData)
+          setCategories(categoryData)
           setError(null)
         }
       })
@@ -30,6 +40,23 @@ export default function RecipeDetailPage() {
     }
   }, [id])
 
+  async function handleSave(changes) {
+    const updated = await updateRecipe(recipe.id, changes)
+    setRecipe(updated)
+    setEditing(false)
+  }
+
+  async function handleDelete() {
+    if (!window.confirm(`Delete "${recipe.name}"?`)) return
+
+    try {
+      await deleteRecipe(recipe.id)
+      navigate('/')
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
   if (loading) {
     return (
       <p className="info" data-testid="loading">
@@ -38,7 +65,7 @@ export default function RecipeDetailPage() {
     )
   }
 
-  if (error) {
+  if (error && !recipe) {
     return (
       <section className="panel">
         <p className="error" data-testid="error">
@@ -54,19 +81,90 @@ export default function RecipeDetailPage() {
       <Link to="/" className={styles.back}>
         Înapoi la meniu
       </Link>
-      <h2 className={recipe.available ? undefined : styles.done} data-testid="detail-title">
-        {recipe.name}
-      </h2>
-      <dl className={styles.fields}>
-        <dt>Tip preparat</dt>
-        <dd>{COURSE_LABELS[recipe.courseType]}</dd>
-        <dt>Categorie</dt>
-        <dd>{recipe.menuCategory}</dd>
-        <dt>Status</dt>
-        <dd>{recipe.available ? 'Disponibil' : 'Indisponibil'}</dd>
-        <dt>ID</dt>
-        <dd>{recipe.id}</dd>
-      </dl>
+      {editing ? (
+        <>
+          <h2>Editează rețeta</h2>
+          <RecipeForm
+            key={recipe.id}
+            categories={categories}
+            initial={recipe}
+            onSubmit={handleSave}
+            submitLabel="Salvează"
+            resetAfterSubmit={false}
+            showAvailability
+          />
+          <button
+            className={styles.cancel}
+            type="button"
+            onClick={() => setEditing(false)}
+          >
+            Renunță
+          </button>
+        </>
+      ) : (
+        <>
+          <h2
+            className={recipe.available ? undefined : styles.done}
+            data-testid="detail-title"
+          >
+            {recipe.name}
+          </h2>
+          <dl className={styles.fields}>
+            <dt>Tip preparat</dt>
+            <dd>{COURSE_LABELS[recipe.courseType]}</dd>
+            <dt>Categorie</dt>
+            <dd>{recipe.menuCategory ?? 'Uncategorized'}</dd>
+            <dt>Cost per porție</dt>
+            <dd>
+              {recipe.portionCost === null
+                ? 'Neintrodus'
+                : formatCurrency(recipe.portionCost)}
+            </dd>
+            <dt>Preț recomandat</dt>
+            <dd>
+              {recipe.recommendedPrice === null
+                ? 'Introdu costul porției pentru calcul'
+                : formatCurrency(recipe.recommendedPrice)}
+            </dd>
+            <dt>Food cost / marjă</dt>
+            <dd>
+              {recipe.recommendedPrice === null
+                ? '—'
+                : `${recipe.targetFoodCostPercent}% / ${recipe.grossMarginPercent}%`}
+              {' (fără TVA)'}
+            </dd>
+            <dt>Status</dt>
+            <dd>{recipe.available ? 'Disponibil' : 'Indisponibil'}</dd>
+            <dt>Creat la</dt>
+            <dd>{new Date(recipe.created_at).toLocaleString()}</dd>
+            <dt>ID</dt>
+            <dd>{recipe.id}</dd>
+          </dl>
+          {error && (
+            <p className="error" data-testid="error">
+              {error}
+            </p>
+          )}
+          <div className={styles.actions}>
+            <button
+              className="btn"
+              type="button"
+              onClick={() => setEditing(true)}
+              data-testid="detail-edit"
+            >
+              Editează
+            </button>
+            <button
+              className="btn-danger"
+              type="button"
+              onClick={handleDelete}
+              data-testid="detail-delete"
+            >
+              Șterge
+            </button>
+          </div>
+        </>
+      )}
     </section>
   )
 }

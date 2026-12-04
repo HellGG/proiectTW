@@ -12,6 +12,13 @@
   font-weight: 700;
 }
 
+.hint {
+  margin: -8px 0 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
 .form input,
 .form select {
   width: 100%;
@@ -42,4 +49,18 @@
 .form button:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+.form .checkbox {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.checkbox input {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  accent-color: var(--accent);
 }

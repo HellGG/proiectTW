@@ -4,6 +4,7 @@ import RecipeForm from '../components/RecipeForm.jsx'
 import {
   createRecipe,
   deleteRecipe,
+  fetchCategories,
   fetchRecipes,
   updateRecipe,
 } from '../api.js'
@@ -11,6 +12,7 @@ import styles from './RecipesPage.module.css'
 
 export default function RecipesPage() {
   const [recipes, setRecipes] = useState([])
+  const [categories, setCategories] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
@@ -18,8 +20,14 @@ export default function RecipesPage() {
     let ignore = false
     async function load() {
       try {
-        const data = await fetchRecipes()
-        if (!ignore) setRecipes(data)
+        const [recipeData, categoryData] = await Promise.all([
+          fetchRecipes(),
+          fetchCategories(),
+        ])
+        if (!ignore) {
+          setRecipes(recipeData)
+          setCategories(categoryData)
+        }
       } catch (err) {
         if (!ignore) setError(err.message)
       } finally {
@@ -34,7 +42,7 @@ export default function RecipesPage() {
 
   async function handleAdd(recipe) {
     const created = await createRecipe(recipe)
-    setRecipes((previous) => [...previous, created])
+    setRecipes((previous) => [created, ...previous])
   }
 
   async function handleToggle(id) {
@@ -66,7 +74,7 @@ export default function RecipesPage() {
     <div className={styles.grid}>
       <section className="panel">
         <h2>Adaugă rețeta</h2>
-        <RecipeForm onAdd={handleAdd} />
+        <RecipeForm categories={categories} onSubmit={handleAdd} />
       </section>
       <section className="panel">
         <h2>Meniul meu</h2>

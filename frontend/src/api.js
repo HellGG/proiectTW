@@ -18,6 +18,10 @@ export function fetchRecipes() {
   return request('/recipes')
 }
 
+export function fetchCategories() {
+  return request('/categories')
+}
+
 export function fetchRecipe(id) {
   return request(`/recipes/${id}`)
 }

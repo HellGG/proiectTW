@@ -1,5 +1,5 @@
 # Horeca Cost Controller
-A web utility for fast-casual restaurants and pubs to organize menu items, calculate food costs per portion, and monitor menu profitability. Stage 1 introduced a static HTML/CSS mockup, Stage 2 added JavaScript data logic, and Stage 3 moved the project into a React app built with Vite. The example cost and margin figures are illustrative, not calculated data.
+A web utility for fast-casual restaurants and pubs to organize menu items, calculate food costs per portion, and monitor menu profitability. Stage 1 introduced a static HTML/CSS mockup, Stage 2 added JavaScript data logic, and Stage 3 moved the project into a React app built with Vite. The legacy mockup figures are illustrative; live estimates use each recipe's entered portion cost.
 
 ## Data model
 | Field | Type | Notes |
@@ -7,7 +7,9 @@ A web utility for fast-casual restaurants and pubs to organize menu items, calcu
 | Recipe Name | text | required, max 100 chars |
 | Available | boolean | toggled from the list, default false |
 | Course Type | fixed values | Main, Dessert, Drink |
-| Menu Category | relation | Pasta, Grill, Bar (shown as static options in this mockup) |
+| Menu Category | relation | Pasta, Grill, Bar, Dessert, Starters (loaded from MariaDB) |
+| Portion Cost | decimal amount | Entered manually in RON per portion, excluding VAT |
+| Suggested Price | calculated amount | Portion cost divided by the 30% target food-cost ratio; rounded to bani |
 | Chef | relation | the owner of the item (from week 11) |
 
 Sample data used across all stages:
@@ -15,14 +17,14 @@ Sample data used across all stages:
 2. Lamb Ribs with Citrus Glaze, available=false, Main, Grill
 3. Craft IPA Beer, available=true, Drink, Bar
 
-The mockup displays illustrative portion costs, menu prices, and gross margins to communicate the project goal. Those values are not part of the current data model and are not calculated or saved.
+Each recipe can store its manually entered portion cost. The API calculates a suggested menu price at a 30% target food-cost ratio (equivalent to about 70% gross margin) and returns the estimate without persisting it. Existing recipes have no assumed cost; enter one to see the estimate. Amounts are shown in RON excluding VAT and other operating costs.
 
 ## AI usage
 | Tool | Used for |
 | :--- | :--- |
 | ChatGPT | Generating initial CSS layout ideas and SQL schema structure |
 | Gemini | Brainstorming project themes and formatting the README file |
-| Copilot | Implementing the Stage 1 mockup, Stage 2 data logic, React/Vite features, and the Stage 9 Express API |
+| Copilot | Implementing the Stage 1 mockup, Stage 2 data logic, React/Vite features, and the Stage 9–10 Express/MariaDB backend |
 
 Details per stage:
 * Stage 1: Gemini was used to map the HORECA project idea to the required TW structure and draft the README. Copilot assisted with the mockup implementation and this log; see [ai-log/etapa-01.md](ai-log/etapa-01.md).
@@ -31,24 +33,33 @@ Details per stage:
 * Stage 4: Copilot assisted with building reusable recipe card and list components, rendering the menu from props, and documenting verification; see [ai-log/etapa-04.md](ai-log/etapa-04.md).
 * Stage 5: Copilot assisted with adding local recipe state, availability and deletion events, the responsive theme toggle, and documenting verification; see [ai-log/etapa-05.md](ai-log/etapa-05.md).
 * Stage 9: Copilot assisted with replacing `json-server` with an Express API, adding server-side validation and CORS, and documenting verification; see [ai-log/etapa-09.md](ai-log/etapa-09.md).
+* Stage 10: Copilot assisted with adding MariaDB persistence, category relationships, parameterized CRUD, recipe editing, and documenting verification; see [ai-log/etapa-10.md](ai-log/etapa-10.md).
 
 ## How to run
+Create the root and backend environment files, then start the database:
+
+```sh
+cp .env.example .env
+cp backend/.env.example backend/.env
+docker compose up -d
+```
+
 Run the API and Vite app in separate terminals:
 
 ```sh
 cd backend
-npm install
-npm run dev
+npm ci
+npm start
 ```
 
 ```sh
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
 Open the local address printed by Vite (usually `http://localhost:5173`). To verify the production build, run `npm run build` from `frontend/`. Node.js 20.19+ or 22.12+ is required.
-The API is available at `http://localhost:3001/recipes`. Copy `backend/.env.example` to `backend/.env` to configure the server port or allowed frontend origin. `VITE_API_URL` can be set in `frontend/.env` if the API runs at a different address.
+The API is available at `http://localhost:3001/recipes`. Keep `DB_NAME`, `DB_USER`, `DB_PASSWORD`, and `DB_PORT` consistent in the root and `backend/.env` files. If port 3306 is already in use, change `DB_PORT` in both files to the same unused port. `VITE_API_URL` can be set in `frontend/.env` if the API runs at a different address.
 
 ## Stage 2: data logic
 Plain JavaScript in [mockup/recipes.js](mockup/recipes.js) stores the sample recipes and provides immutable functions to list, count, search, add, toggle availability, and delete recipes. The functions validate new recipe data and print grouped examples and validation messages in the browser console. This stage does not read or modify the DOM, handle events, or change the visible page.
@@ -57,7 +68,7 @@ Plain JavaScript in [mockup/recipes.js](mockup/recipes.js) stores the sample rec
 The live app is in [frontend/](frontend/), built with Vite and React. The recipe data lives in `frontend/src/App.jsx`, and the page header and availability counter are calculated from that data. The Stage 1 styles are reused in `frontend/src/App.css`.
 
 ## Stage 4: components
-The menu is rendered from recipe data through two reusable components: [RecipeList](frontend/src/components/RecipeList.jsx) receives the whole array and renders a card for each recipe; [RecipeCard](frontend/src/components/RecipeCard.jsx) receives one recipe and the availability/deletion callbacks through props. The list uses each recipe ID as its React key and shows an explicit empty-state message when there are no recipes. The card displays only fields in the current data model; illustrative cost, price, and margin figures are not stored or calculated.
+The menu is rendered from recipe data through two reusable components: [RecipeList](frontend/src/components/RecipeList.jsx) receives the whole array and renders a card for each recipe; [RecipeCard](frontend/src/components/RecipeCard.jsx) receives one recipe and the availability/deletion callbacks through props. The list uses each recipe ID as its React key and shows an explicit empty-state message when there are no recipes. Each card displays the entered portion cost and the API's suggested price and gross-margin estimate when a cost is available.
 
 ## Stage 5: local state and events
 The recipe list lives in React state in `App`. Availability checkboxes and per-recipe Delete buttons update that state immutably, and the menu counters are recalculated from the current list. A button in the header switches between light and dark themes; the initial theme follows the operating-system preference. Recipe changes and the chosen theme are held only in memory and reset on refresh. Persistence and API loading are planned for later stages.
@@ -66,24 +77,30 @@ The recipe list lives in React state in `App`. Availability checkboxes and per-r
 At this stage, the menu was served by `json-server` from `frontend/db.json`. Stage 9 replaces that mock server with the Express API in `backend/`. The app continues to fetch `/recipes` through the centralized `frontend/src/api.js` module and displays loading, success, and error states.
 
 ## Stage 7: form and validation
-Recipes can be added from the page with a controlled and validated form. Every data change (add, toggle, and delete) is sent to the mock API before the React list is updated.
+Recipes can be added from the page with a controlled and validated form. Every data change (add, toggle, and delete) is sent to the API before the React list is updated.
 
 ## Stage 8: routing and component styles
 The app uses React Router for a shared layout, a menu page, a recipe detail route at `/recipes/:id`, an about page, and a not-found page. Navigation does not reload the page. Detail data is fetched from the API using the ID from the URL. Component styles live beside their components in CSS Modules.
 
 ## Stage 9: own backend
-`json-server` and `frontend/db.json` have been removed. The React app now uses the Express 5 API in `backend/`, with REST routes for listing, reading, creating, updating, and deleting recipes. The server validates incoming recipe data, returns JSON errors with appropriate HTTP status codes, and enables CORS for the configured frontend origin. Recipe data is held in memory and resets when the server restarts; it will move to MariaDB in Stage 10.
+`json-server` and `frontend/db.json` were removed. The React app uses the Express 5 API in `backend/`, with REST routes for listing, reading, creating, updating, and deleting recipes. The server validates incoming recipe data, returns JSON errors with appropriate HTTP status codes, and enables CORS for the configured frontend origin. In Stage 9, recipe data was held in memory; Stage 10 adds MariaDB persistence.
 
 Start the backend and frontend using the commands in [How to run](#how-to-run). To check the API independently, open `http://localhost:3001/health` and run these requests from a shell:
 
 ```sh
 curl -i http://localhost:3001/recipes
-curl -i -X POST http://localhost:3001/recipes -H "Content-Type: application/json" -d '{"name":"Test recipe","courseType":"Main","menuCategory":"Pasta","available":true}'
+curl -i http://localhost:3001/categories
+curl -i -X POST http://localhost:3001/recipes -H "Content-Type: application/json" -d '{"name":"Test recipe","courseType":"Main","category_id":1,"available":true}'
 curl -i http://localhost:3001/recipes/1
 curl -i -X PATCH http://localhost:3001/recipes/1 -H "Content-Type: application/json" -d '{"available":false}'
 curl -i -X DELETE http://localhost:3001/recipes/1
 curl -i -X POST http://localhost:3001/recipes -H "Content-Type: application/json" -d '{"name":""}'
 ```
+
+## Stage 10: MariaDB and full CRUD
+MariaDB runs in Docker Compose and stores recipes, menu categories, and the demo user in three related tables. The API uses a connection pool, parameterized queries, and a `LEFT JOIN` to return each recipe's category name. Recipes survive both backend and database-container restarts. The recipe form loads categories from the API, and the detail page supports editing and deletion.
+
+Use `docker compose down` to stop the database without removing its data. To reset it to the seed data, run `docker compose down -v` followed by `docker compose up -d`; this permanently deletes the project's database volume.
 
 ## Status
 - [x] Stage 1: static HTML/CSS mockup
@@ -95,7 +112,8 @@ curl -i -X POST http://localhost:3001/recipes -H "Content-Type: application/json
 - [x] Stage 7: form and validation
 - [x] Stage 8: routing and detail page
 - [x] Stage 9: Express server
-- [ ] Stage 10: MariaDB and full CRUD
+- [x] Stage 10: MariaDB and full CRUD
+- [ ] Stage 11: authentication with JWT
 
 ## Stage 1 Verification Table
 | ID | Requirement | Where (permalink) | How to check |
@@ -199,3 +217,16 @@ curl -i -X POST http://localhost:3001/recipes -H "Content-Type: application/json
 | S9-R5 | Browser requests pass CORS checks | [backend/src/app.js](backend/src/app.js) | open the browser console |
 | S9-R6 | README Stage 9 section and AI log are present | [README.md](README.md), [ai-log/etapa-09.md](ai-log/etapa-09.md) | read |
 | S9-R7 | Stage 9 commit is published | GitHub repository | publish the commit and verify it appears in history |
+
+## Stage 10 Verification Table
+| ID | Requirement | Where (permalink) | How to check |
+| :--- | :--- | :--- | :--- |
+| S10-R1 | Three related tables with primary and foreign keys | [database/schema.sql](database/schema.sql) | inspect the schema or query `information_schema` |
+| S10-R2 | Recipe data survives backend and database restarts | [docker-compose.yml](docker-compose.yml), [backend/src/routes/recipes.js](backend/src/routes/recipes.js) | create a recipe, restart both services, and load it again |
+| S10-R3 | Recipe responses include the category name through a `LEFT JOIN` | [backend/src/routes/recipes.js](backend/src/routes/recipes.js) | open the menu or inspect `GET /recipes` |
+| S10-R4 | Add, edit, toggle, and delete work in the UI | [frontend/src/pages/RecipesPage.jsx](frontend/src/pages/RecipesPage.jsx), [frontend/src/pages/RecipeDetailPage.jsx](frontend/src/pages/RecipeDetailPage.jsx) | try the form and detail-page actions |
+| S10-R5 | Client values are passed as SQL parameters | [backend/src/routes/recipes.js](backend/src/routes/recipes.js) | inspect each database query |
+| S10-R6 | Local credentials are ignored and the API uses a dedicated DB user | [.gitignore](.gitignore), [backend/src/db.js](backend/src/db.js), [backend/.env.example](backend/.env.example) | run `git check-ignore .env backend/.env` |
+| S10-R7 | Compose starts the database and volume reset restores seed data | [docker-compose.yml](docker-compose.yml), [database/schema.sql](database/schema.sql) | run `docker compose up -d`; use `down -v` only to intentionally reset |
+| S10-R8 | README Stage 10 section and AI log are present | [README.md](README.md), [ai-log/etapa-10.md](ai-log/etapa-10.md) | read |
+| S10-R9 | Stage 10 commit is published | GitHub repository | publish the commit and verify it appears in history |

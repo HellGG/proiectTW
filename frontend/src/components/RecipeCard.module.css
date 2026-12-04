@@ -48,6 +48,31 @@
   margin: 19px 0 16px;
 }
 
+.pricing {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 11px 12px;
+  border-radius: 9px;
+  background: var(--surface-raised);
+  font-size: 11px;
+}
+
+.pricing div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pricing span,
+.pricing small {
+  color: var(--text-muted);
+}
+
+.pricing small {
+  line-height: 1.4;
+}
+
 .main input {
   width: 18px;
   height: 18px;

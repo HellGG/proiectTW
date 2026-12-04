@@ -1,20 +1,57 @@
 import { useState } from 'react'
-import { COURSE_TYPES, MENU_CATEGORIES } from '../constants.js'
+import { COURSE_TYPES } from '../constants.js'
 import styles from './RecipeForm.module.css'
 
 const NAME_MAX = 100
+const EMPTY_RECIPE = {
+  name: '',
+  courseType: 'Main',
+  category_id: null,
+  portionCost: null,
+  available: true,
+}
 
-export default function RecipeForm({ onAdd }) {
-  const [name, setName] = useState('')
-  const [courseType, setCourseType] = useState('Main')
-  const [menuCategory, setMenuCategory] = useState('Pasta')
+export default function RecipeForm({
+  categories = [],
+  initial = EMPTY_RECIPE,
+  onSubmit,
+  submitLabel = 'Add recipe',
+  resetAfterSubmit = true,
+  showAvailability = false,
+}) {
+  const [name, setName] = useState(initial.name)
+  const [courseType, setCourseType] = useState(initial.courseType)
+  const [categoryId, setCategoryId] = useState(initial.category_id)
+  const [portionCost, setPortionCost] = useState(
+    initial.portionCost == null ? '' : String(initial.portionCost)
+  )
+  const [available, setAvailable] = useState(initial.available ?? true)
   const [error, setError] = useState('')
+  const [invalidField, setInvalidField] = useState(null)
   const [submitting, setSubmitting] = useState(false)
 
   function validate() {
-    const title = name.trim()
-    if (title === '') return 'The recipe name is required.'
-    if (title.length > NAME_MAX) return `The recipe name must have at most ${NAME_MAX} characters.`
+    const trimmedName = name.trim()
+    if (trimmedName === '') {
+      setInvalidField('name')
+      return 'The recipe name is required.'
+    }
+    if (trimmedName.length > NAME_MAX) {
+      setInvalidField('name')
+      return `The recipe name must have at most ${NAME_MAX} characters.`
+    }
+    if (portionCost !== '') {
+      const amount = Number(portionCost)
+      if (!Number.isFinite(amount) || amount <= 0 || amount > 99999999.99) {
+        setInvalidField('portionCost')
+        return 'The portion cost must be greater than 0 and no more than 99,999,999.99 RON.'
+      }
+      if (Number(amount.toFixed(2)) !== amount) {
+        setInvalidField('portionCost')
+        return 'The portion cost can have at most 2 decimal places.'
+      }
+    }
+    setInvalidField(null)
     return ''
   }
 
@@ -30,15 +67,20 @@ export default function RecipeForm({ onAdd }) {
     setError('')
     setSubmitting(true)
     try {
-      await onAdd({
+      await onSubmit({
         name: name.trim(),
-        available: true,
+        available,
         courseType,
-        menuCategory,
+        category_id: categoryId,
+        portionCost: portionCost === '' ? null : Number(portionCost),
       })
-      setName('')
-      setCourseType('Main')
-      setMenuCategory('Pasta')
+      if (resetAfterSubmit) {
+        setName(EMPTY_RECIPE.name)
+        setCourseType(EMPTY_RECIPE.courseType)
+        setCategoryId(EMPTY_RECIPE.category_id)
+        setPortionCost('')
+        setAvailable(EMPTY_RECIPE.available)
+      }
     } catch (err) {
       setError(err.message)
     } finally {
@@ -61,7 +103,7 @@ export default function RecipeForm({ onAdd }) {
           onChange={(event) => setName(event.target.value)}
           placeholder="Ex: Truffle risotto"
           maxLength={NAME_MAX}
-          aria-invalid={Boolean(error)}
+          aria-invalid={invalidField === 'name'}
           data-testid="form-title"
         />
       </label>
@@ -84,17 +126,51 @@ export default function RecipeForm({ onAdd }) {
       <label>
         Menu category
         <select
-          value={menuCategory}
-          onChange={(event) => setMenuCategory(event.target.value)}
-          data-testid="form-menuCategory"
+          value={categoryId ?? ''}
+          onChange={(event) =>
+            setCategoryId(event.target.value === '' ? null : Number(event.target.value))
+          }
+          data-testid="form-category_id"
         >
-          {MENU_CATEGORIES.map((category) => (
-            <option key={category.value} value={category.value}>
-              {category.label}
+          <option value="">Uncategorized</option>
+          {categories.map((category) => (
+            <option key={category.id} value={category.id}>
+              {category.name}
             </option>
           ))}
         </select>
       </label>
+
+      <label>
+        Portion cost (RON, excluding VAT)
+        <input
+          type="number"
+          value={portionCost}
+          onChange={(event) => setPortionCost(event.target.value)}
+          min="0.01"
+          max="99999999.99"
+          step="0.01"
+          placeholder="Ex: 18.50"
+          aria-invalid={invalidField === 'portionCost'}
+          data-testid="form-portionCost"
+        />
+      </label>
+
+      <p className={styles.hint}>
+        The suggested menu price targets 30% food cost: portion cost ÷ 0.30.
+      </p>
+
+      {showAvailability && (
+        <label className={styles.checkbox}>
+          <input
+            type="checkbox"
+            checked={available}
+            onChange={(event) => setAvailable(event.target.checked)}
+            data-testid="form-available"
+          />
+          Available
+        </label>
+      )}
 
       {error && (
         <p className="error" data-testid="form-error">
@@ -103,7 +179,7 @@ export default function RecipeForm({ onAdd }) {
       )}
 
       <button type="submit" disabled={submitting} data-testid="form-submit">
-        {submitting ? 'Se salvează...' : 'Adaugă rețeta'}
+        {submitting ? 'Saving...' : submitLabel}
       </button>
     </form>
   )

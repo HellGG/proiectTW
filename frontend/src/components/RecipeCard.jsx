@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { COURSE_LABELS } from '../constants.js'
+import { COURSE_LABELS, formatCurrency } from '../constants.js'
 import styles from './RecipeCard.module.css'
 
 export default function RecipeCard({
@@ -9,6 +9,7 @@ export default function RecipeCard({
 }) {
   const availabilityClass = recipe.available ? '' : ' unavailable'
   const statusDotClass = recipe.available ? '' : ' status-dot-muted'
+  const categoryName = recipe.menuCategory ?? 'Uncategorized'
 
   return (
     <li
@@ -19,9 +20,9 @@ export default function RecipeCard({
       <div className={styles.topline}>
         <span className="category-label">
           <span className="category-icon" aria-hidden="true">
-            {recipe.menuCategory.charAt(0).toUpperCase()}
+            {categoryName.charAt(0).toUpperCase()}
           </span>
-          {recipe.menuCategory.toUpperCase()}
+          {categoryName.toUpperCase()}
         </span>
         <span className={`${styles.availability}${availabilityClass}`}>
           <span className={`status-dot${statusDotClass}`} aria-hidden="true"></span>
@@ -52,9 +53,33 @@ export default function RecipeCard({
         </div>
       </div>
 
+      <div className={styles.pricing} data-testid="item-pricing">
+        <div>
+          <span>Cost / portion</span>
+          <strong>
+            {recipe.portionCost === null
+              ? 'Not set'
+              : formatCurrency(recipe.portionCost)}
+          </strong>
+        </div>
+        <div>
+          <span>Suggested price</span>
+          <strong>
+            {recipe.recommendedPrice === null
+              ? 'Add cost to estimate'
+              : formatCurrency(recipe.recommendedPrice)}
+          </strong>
+        </div>
+        <small>
+          {recipe.recommendedPrice === null
+            ? 'Prices exclude VAT.'
+            : `${recipe.targetFoodCostPercent}% food cost · ${recipe.grossMarginPercent}% gross margin · excl. VAT`}
+        </small>
+      </div>
+
       <div className={styles.footer}>
         <span>Recipe <strong>#{String(recipe.id).padStart(3, '0')}</strong></span>
-        <span className="margin-note">{recipe.menuCategory} · {recipe.courseType}</span>
+        <span className="margin-note">{categoryName} · {recipe.courseType}</span>
         <button
           className="delete-button"
           type="button"

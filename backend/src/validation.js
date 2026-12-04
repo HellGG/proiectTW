@@ -1,7 +1,8 @@
 export const COURSE_TYPES = ['Main', 'Dessert', 'Drink']
-export const MENU_CATEGORIES = ['Pasta', 'Grill', 'Bar', 'Dessert', 'Starters']
 
 const NAME_MAX_LENGTH = 100
+const MAX_ID = 4294967295
+const MAX_PORTION_COST = 99999999.99
 
 export function validateRecipe(body, { partial = false } = {}) {
   const errors = []
@@ -30,21 +31,42 @@ export function validateRecipe(body, { partial = false } = {}) {
     }
   }
 
-  if (!partial || body.menuCategory !== undefined) {
-    const menuCategory = body.menuCategory === undefined ? 'Pasta' : body.menuCategory
-    if (!MENU_CATEGORIES.includes(menuCategory)) {
-      errors.push(`menuCategory must be one of: ${MENU_CATEGORIES.join(', ')}.`)
-    } else {
-      data.menuCategory = menuCategory
-    }
-  }
-
   if (body.available === undefined) {
     if (!partial) data.available = false
   } else if (typeof body.available !== 'boolean') {
     errors.push('available must be true or false.')
   } else {
     data.available = body.available
+  }
+
+  if (!partial || body.portionCost !== undefined) {
+    const portionCost = body.portionCost ?? null
+    if (
+      portionCost !== null &&
+      (
+        typeof portionCost !== 'number' ||
+        !Number.isFinite(portionCost) ||
+        portionCost <= 0 ||
+        portionCost > MAX_PORTION_COST ||
+        Number(portionCost.toFixed(2)) !== portionCost
+      )
+    ) {
+      errors.push('portionCost must be a positive amount with at most 2 decimal places, or null.')
+    } else {
+      data.portionCost = portionCost
+    }
+  }
+
+  if (!partial || body.category_id !== undefined) {
+    const categoryId = body.category_id ?? null
+    if (
+      categoryId !== null &&
+      (!Number.isSafeInteger(categoryId) || categoryId <= 0 || categoryId > MAX_ID)
+    ) {
+      errors.push('category_id must be a positive integer or null.')
+    } else {
+      data.category_id = categoryId
+    }
   }
 
   return { errors, data }
@@ -54,5 +76,5 @@ export function parseId(value) {
   if (!/^[1-9]\d*$/.test(value)) return null
 
   const id = Number(value)
-  return Number.isSafeInteger(id) ? id : null
+  return Number.isSafeInteger(id) && id <= MAX_ID ? id : null
 }

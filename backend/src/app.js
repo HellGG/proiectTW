@@ -1,6 +1,7 @@
 import cors from 'cors'
 import express from 'express'
 import recipesRouter from './routes/recipes.js'
+import categoriesRouter from './routes/categories.js'
 
 const app = express()
 
@@ -12,12 +13,17 @@ app.get('/health', (req, res) => {
 })
 
 app.use('/recipes', recipesRouter)
+app.use('/categories', categoriesRouter)
 
 app.use((req, res) => {
   res.status(404).json({ error: 'Route not found.' })
 })
 
 app.use((err, req, res, next) => {
+  if (err.code === 'ER_NO_REFERENCED_ROW_2') {
+    return res.status(400).json({ error: 'Menu category does not exist.' })
+  }
+
   console.error(err)
   const status = Number.isInteger(err.status) && err.status >= 400 && err.status < 600
     ? err.status
