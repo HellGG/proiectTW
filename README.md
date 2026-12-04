@@ -22,7 +22,7 @@ The mockup displays illustrative portion costs, menu prices, and gross margins t
 | :--- | :--- |
 | ChatGPT | Generating initial CSS layout ideas and SQL schema structure |
 | Gemini | Brainstorming project themes and formatting the README file |
-| Copilot | Implementing the Stage 1 mockup, Stage 2 data logic, and Stage 3–5 React/Vite features |
+| Copilot | Implementing the Stage 1 mockup, Stage 2 data logic, React/Vite features, and the Stage 9 Express API |
 
 Details per stage:
 * Stage 1: Gemini was used to map the HORECA project idea to the required TW structure and draft the README. Copilot assisted with the mockup implementation and this log; see [ai-log/etapa-01.md](ai-log/etapa-01.md).
@@ -30,23 +30,25 @@ Details per stage:
 * Stage 3: Copilot assisted with creating the Vite/React application, moving the recipe data into the main component, reusing the mockup styles, and documenting verification; see [ai-log/etapa-03.md](ai-log/etapa-03.md).
 * Stage 4: Copilot assisted with building reusable recipe card and list components, rendering the menu from props, and documenting verification; see [ai-log/etapa-04.md](ai-log/etapa-04.md).
 * Stage 5: Copilot assisted with adding local recipe state, availability and deletion events, the responsive theme toggle, and documenting verification; see [ai-log/etapa-05.md](ai-log/etapa-05.md).
+* Stage 9: Copilot assisted with replacing `json-server` with an Express API, adding server-side validation and CORS, and documenting verification; see [ai-log/etapa-09.md](ai-log/etapa-09.md).
 
 ## How to run
-From the repository root, run the mock API and Vite app in two terminals:
+Run the API and Vite app in separate terminals:
+
+```sh
+cd backend
+npm install
+npm run dev
+```
 
 ```sh
 cd frontend
 npm install
-npm run api
-```
-
-```sh
-cd frontend
 npm run dev
 ```
 
 Open the local address printed by Vite (usually `http://localhost:5173`). To verify the production build, run `npm run build` from `frontend/`. Node.js 20.19+ or 22.12+ is required.
-The API is available at `http://localhost:3001/recipes`; copy `.env.example` to `.env` to override `VITE_API_URL` if needed.
+The API is available at `http://localhost:3001/recipes`. Copy `backend/.env.example` to `backend/.env` to configure the server port or allowed frontend origin. `VITE_API_URL` can be set in `frontend/.env` if the API runs at a different address.
 
 ## Stage 2: data logic
 Plain JavaScript in [mockup/recipes.js](mockup/recipes.js) stores the sample recipes and provides immutable functions to list, count, search, add, toggle availability, and delete recipes. The functions validate new recipe data and print grouped examples and validation messages in the browser console. This stage does not read or modify the DOM, handle events, or change the visible page.
@@ -61,18 +63,27 @@ The menu is rendered from recipe data through two reusable components: [RecipeLi
 The recipe list lives in React state in `App`. Availability checkboxes and per-recipe Delete buttons update that state immutably, and the menu counters are recalculated from the current list. A button in the header switches between light and dark themes; the initial theme follows the operating-system preference. Recipe changes and the chosen theme are held only in memory and reset on refresh. Persistence and API loading are planned for later stages.
 
 ## Stage 6: data from a mock API
-The menu is served by `json-server` from `frontend/db.json`. The app fetches `/recipes` with `fetch` on load and displays loading, success, and error states. All HTTP code is centralized in `frontend/src/api.js`, and `VITE_API_URL` may be configured through `.env.example`.
-
-```sh
-npm run api   # terminal 1, http://localhost:3001
-npm run dev   # terminal 2, http://localhost:5173
-```
+At this stage, the menu was served by `json-server` from `frontend/db.json`. Stage 9 replaces that mock server with the Express API in `backend/`. The app continues to fetch `/recipes` through the centralized `frontend/src/api.js` module and displays loading, success, and error states.
 
 ## Stage 7: form and validation
 Recipes can be added from the page with a controlled and validated form. Every data change (add, toggle, and delete) is sent to the mock API before the React list is updated.
 
 ## Stage 8: routing and component styles
 The app uses React Router for a shared layout, a menu page, a recipe detail route at `/recipes/:id`, an about page, and a not-found page. Navigation does not reload the page. Detail data is fetched from the API using the ID from the URL. Component styles live beside their components in CSS Modules.
+
+## Stage 9: own backend
+`json-server` and `frontend/db.json` have been removed. The React app now uses the Express 5 API in `backend/`, with REST routes for listing, reading, creating, updating, and deleting recipes. The server validates incoming recipe data, returns JSON errors with appropriate HTTP status codes, and enables CORS for the configured frontend origin. Recipe data is held in memory and resets when the server restarts; it will move to MariaDB in Stage 10.
+
+Start the backend and frontend using the commands in [How to run](#how-to-run). To check the API independently, open `http://localhost:3001/health` and run these requests from a shell:
+
+```sh
+curl -i http://localhost:3001/recipes
+curl -i -X POST http://localhost:3001/recipes -H "Content-Type: application/json" -d '{"name":"Test recipe","courseType":"Main","menuCategory":"Pasta","available":true}'
+curl -i http://localhost:3001/recipes/1
+curl -i -X PATCH http://localhost:3001/recipes/1 -H "Content-Type: application/json" -d '{"available":false}'
+curl -i -X DELETE http://localhost:3001/recipes/1
+curl -i -X POST http://localhost:3001/recipes -H "Content-Type: application/json" -d '{"name":""}'
+```
 
 ## Status
 - [x] Stage 1: static HTML/CSS mockup
@@ -83,7 +94,8 @@ The app uses React Router for a shared layout, a menu page, a recipe detail rout
 - [x] Stage 6: loading data from a mock API
 - [x] Stage 7: form and validation
 - [x] Stage 8: routing and detail page
-- [ ] Stage 9: Express server
+- [x] Stage 9: Express server
+- [ ] Stage 10: MariaDB and full CRUD
 
 ## Stage 1 Verification Table
 | ID | Requirement | Where (permalink) | How to check |
@@ -145,10 +157,10 @@ The app uses React Router for a shared layout, a menu page, a recipe detail rout
 ## Stage 6 Verification Table
 | ID | Requirement | Where (permalink) | How to check |
 | :--- | :--- | :--- | :--- |
-| S6-R1 | `npm run api` starts and the recipe route shows JSON | [frontend/package.json](frontend/package.json), [frontend/db.json](frontend/db.json) | open `http://localhost:3001/recipes` |
+| S6-R1 | Historical: `json-server` served the recipe route | Stage 6 implementation | superseded by S9-R1 |
 | S6-R2 | Recipe data no longer starts in React code | [frontend/src/App.jsx](frontend/src/App.jsx) | read; `useState([])` initializes the list |
-| S6-R3 | Loading message appears while waiting | [frontend/src/App.jsx](frontend/src/App.jsx) | run `npx json-server --watch db.json --port 3001 --delay 4000` |
-| S6-R4 | Error message appears when the API is down | [frontend/src/App.jsx](frontend/src/App.jsx) | stop `npm run api`, refresh the app |
+| S6-R3 | Loading message appears while waiting | [frontend/src/pages/RecipesPage.jsx](frontend/src/pages/RecipesPage.jsx) | verified against the Stage 6 mock server |
+| S6-R4 | Error message appears when the API is down | [frontend/src/pages/RecipesPage.jsx](frontend/src/pages/RecipesPage.jsx) | stop the backend and refresh the app |
 | S6-R5 | Fetch and API URL are centralized in `api.js` | [frontend/src/api.js](frontend/src/api.js), [frontend/.env.example](frontend/.env.example) | search for `fetch`; only `api.js` should call it |
 | S6-R6 | README and AI log describe Stage 6 | [README.md](README.md), [ai-log/etapa-06.md](ai-log/etapa-06.md) | read |
 | S6-R7 | Stage 6 commit is published | GitHub repository | commit and push `Stage 6: data from a mock API` |
@@ -176,3 +188,14 @@ The app uses React Router for a shared layout, a menu page, a recipe detail rout
 | S8-R6 | Stage 7 and Stage 8 test attributes remain present | [tw.json](tw.json), [frontend/src/components/RecipeCard.jsx](frontend/src/components/RecipeCard.jsx), [frontend/src/pages/RecipeDetailPage.jsx](frontend/src/pages/RecipeDetailPage.jsx) | query `[data-testid]` in the browser |
 | S8-R7 | README Stage 8 section and AI log | [README.md](README.md), [ai-log/etapa-08.md](ai-log/etapa-08.md) | read |
 | S8-R8 | Stage 8 commit pushed | GitHub repository | commit and push `Stage 8: routing and component styles` |
+
+## Stage 9 Verification Table
+| ID | Requirement | Where (permalink) | How to check |
+| :--- | :--- | :--- | :--- |
+| S9-R1 | `npm run dev` starts the API on port 3001 | [backend/package.json](backend/package.json), [backend/src/server.js](backend/src/server.js) | run it and open `/health` |
+| S9-R2 | All five recipe routes return the expected status codes | [backend/src/routes/recipes.js](backend/src/routes/recipes.js) | run the curl commands in the Stage 9 section |
+| S9-R3 | Invalid input returns 400 with a clear error | [backend/src/validation.js](backend/src/validation.js) | POST an empty or invalid recipe |
+| S9-R4 | React works with `json-server` removed | [frontend/package.json](frontend/package.json), [frontend/src/api.js](frontend/src/api.js) | run only the Express backend and the frontend |
+| S9-R5 | Browser requests pass CORS checks | [backend/src/app.js](backend/src/app.js) | open the browser console |
+| S9-R6 | README Stage 9 section and AI log are present | [README.md](README.md), [ai-log/etapa-09.md](ai-log/etapa-09.md) | read |
+| S9-R7 | Stage 9 commit is published | GitHub repository | publish the commit and verify it appears in history |

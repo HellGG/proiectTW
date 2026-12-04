@@ -7,7 +7,8 @@ async function request(path, options = {}) {
   })
 
   if (!response.ok) {
-    throw new Error(`Eroare server: ${response.status}`)
+    const body = await response.json().catch(() => ({}))
+    throw new Error(body.error ?? `Eroare server: ${response.status}`)
   }
 
   return response.status === 204 ? null : response.json()
