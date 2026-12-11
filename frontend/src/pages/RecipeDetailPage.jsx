@@ -4,6 +4,7 @@ import RecipeForm from '../components/RecipeForm.jsx'
 import {
   deleteRecipe,
   fetchCategories,
+  fetchIngredients,
   fetchRecipe,
   updateRecipe,
 } from '../api.js'
@@ -15,17 +16,19 @@ export default function RecipeDetailPage() {
   const navigate = useNavigate()
   const [recipe, setRecipe] = useState(null)
   const [categories, setCategories] = useState([])
+  const [ingredients, setIngredients] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [editing, setEditing] = useState(false)
 
   useEffect(() => {
     let ignore = false
-    Promise.all([fetchRecipe(id), fetchCategories()])
-      .then(([recipeData, categoryData]) => {
+    Promise.all([fetchRecipe(id), fetchCategories(), fetchIngredients()])
+      .then(([recipeData, categoryData, ingredientData]) => {
         if (!ignore) {
           setRecipe(recipeData)
           setCategories(categoryData)
+          setIngredients(ingredientData)
           setError(null)
         }
       })
@@ -87,6 +90,7 @@ export default function RecipeDetailPage() {
           <RecipeForm
             key={recipe.id}
             categories={categories}
+            ingredients={ingredients}
             initial={recipe}
             onSubmit={handleSave}
             submitLabel="Salvează"
@@ -114,23 +118,30 @@ export default function RecipeDetailPage() {
             <dd>{COURSE_LABELS[recipe.courseType]}</dd>
             <dt>Categorie</dt>
             <dd>{recipe.menuCategory ?? 'Uncategorized'}</dd>
-            <dt>Cost per porție</dt>
+            <dt>Cost estimat per porție</dt>
+            <dd>{formatCurrency(recipe.estimatedPortionCost)}</dd>
+            <dt>Preț estimat</dt>
+            <dd>{formatCurrency(recipe.recommendedPrice)}</dd>
+            <dt>Ingrediente</dt>
             <dd>
-              {recipe.portionCost === null
-                ? 'Neintrodus'
-                : formatCurrency(recipe.portionCost)}
-            </dd>
-            <dt>Preț recomandat</dt>
-            <dd>
-              {recipe.recommendedPrice === null
-                ? 'Introdu costul porției pentru calcul'
-                : formatCurrency(recipe.recommendedPrice)}
+              {recipe.ingredients.length > 0 ? (
+                <ul className={styles.ingredientList}>
+                  {recipe.ingredients.map((ingredient) => (
+                    <li key={ingredient.ingredientId}>
+                      {ingredient.name}: {ingredient.quantity} {ingredient.quantityUnit}
+                      {' · '}
+                      {formatCurrency(ingredient.lineCost)}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <span>Costul folosește fallback-ul pe categorie; adaugă ingredientele la editare.</span>
+              )}
             </dd>
             <dt>Food cost / marjă</dt>
             <dd>
-              {recipe.recommendedPrice === null
-                ? '—'
-                : `${recipe.targetFoodCostPercent}% / ${recipe.grossMarginPercent}%`}
+              {`${recipe.targetFoodCostPercent}% / ${recipe.grossMarginPercent}%`}
+              {' (estimare orientativă)'}
               {' (fără TVA)'}
             </dd>
             <dt>Status</dt>

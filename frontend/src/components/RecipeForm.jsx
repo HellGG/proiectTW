@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { COURSE_TYPES } from '../constants.js'
+import { COURSE_TYPES, formatCurrency } from '../constants.js'
 import styles from './RecipeForm.module.css'
 
 const NAME_MAX = 100
@@ -7,12 +7,13 @@ const EMPTY_RECIPE = {
   name: '',
   courseType: 'Main',
   category_id: null,
-  portionCost: null,
   available: true,
+  ingredients: [],
 }
 
 export default function RecipeForm({
   categories = [],
+  ingredients = [],
   initial = EMPTY_RECIPE,
   onSubmit,
   submitLabel = 'Add recipe',
@@ -22,13 +23,18 @@ export default function RecipeForm({
   const [name, setName] = useState(initial.name)
   const [courseType, setCourseType] = useState(initial.courseType)
   const [categoryId, setCategoryId] = useState(initial.category_id)
-  const [portionCost, setPortionCost] = useState(
-    initial.portionCost == null ? '' : String(initial.portionCost)
+  const [recipeIngredients, setRecipeIngredients] = useState(() =>
+    (initial.ingredients ?? []).map((ingredient) => ({
+      ingredientId: String(ingredient.ingredientId),
+      quantity: String(ingredient.quantity),
+    }))
   )
   const [available, setAvailable] = useState(initial.available ?? true)
   const [error, setError] = useState('')
   const [invalidField, setInvalidField] = useState(null)
   const [submitting, setSubmitting] = useState(false)
+
+  const estimate = calculateEstimate(recipeIngredients, ingredients)
 
   function validate() {
     const trimmedName = name.trim()
@@ -40,16 +46,19 @@ export default function RecipeForm({
       setInvalidField('name')
       return `The recipe name must have at most ${NAME_MAX} characters.`
     }
-    if (portionCost !== '') {
-      const amount = Number(portionCost)
-      if (!Number.isFinite(amount) || amount <= 0 || amount > 99999999.99) {
-        setInvalidField('portionCost')
-        return 'The portion cost must be greater than 0 and no more than 99,999,999.99 RON.'
-      }
-      if (Number(amount.toFixed(2)) !== amount) {
-        setInvalidField('portionCost')
-        return 'The portion cost can have at most 2 decimal places.'
-      }
+    if (recipeIngredients.length === 0) {
+      return 'Adaugă cel puțin un ingredient pentru calculul costului.'
+    }
+    if (recipeIngredients.some((ingredient) => {
+      const quantity = Number(ingredient.quantity)
+      return (
+        !ingredients.some((item) => item.id === Number(ingredient.ingredientId)) ||
+        !Number.isFinite(quantity) ||
+        quantity <= 0 ||
+        Number(quantity.toFixed(3)) !== quantity
+      )
+    })) {
+      return 'Selectează ingredientele și introdu cantități pozitive (maximum 3 zecimale).'
     }
     setInvalidField(null)
     return ''
@@ -72,13 +81,16 @@ export default function RecipeForm({
         available,
         courseType,
         category_id: categoryId,
-        portionCost: portionCost === '' ? null : Number(portionCost),
+        ingredients: recipeIngredients.map((ingredient) => ({
+          ingredientId: Number(ingredient.ingredientId),
+          quantity: Number(ingredient.quantity),
+        })),
       })
       if (resetAfterSubmit) {
         setName(EMPTY_RECIPE.name)
         setCourseType(EMPTY_RECIPE.courseType)
         setCategoryId(EMPTY_RECIPE.category_id)
-        setPortionCost('')
+        setRecipeIngredients([])
         setAvailable(EMPTY_RECIPE.available)
       }
     } catch (err) {
@@ -86,6 +98,34 @@ export default function RecipeForm({
     } finally {
       setSubmitting(false)
     }
+  }
+
+  function addIngredient() {
+    const hasUnusedIngredient = ingredients.some(
+      (ingredient) => !recipeIngredients.some(
+        (selected) => Number(selected.ingredientId) === ingredient.id
+      )
+    )
+    if (hasUnusedIngredient) {
+      setRecipeIngredients((current) => [
+        ...current,
+        { ingredientId: '', quantity: '' },
+      ])
+    }
+  }
+
+  function updateRecipeIngredient(index, changes) {
+    setRecipeIngredients((current) =>
+      current.map((ingredient, ingredientIndex) =>
+        ingredientIndex === index ? { ...ingredient, ...changes } : ingredient
+      )
+    )
+  }
+
+  function removeIngredient(index) {
+    setRecipeIngredients((current) =>
+      current.filter((_, ingredientIndex) => ingredientIndex !== index)
+    )
   }
 
   return (
@@ -141,24 +181,91 @@ export default function RecipeForm({
         </select>
       </label>
 
-      <label>
-        Portion cost (RON, excluding VAT)
-        <input
-          type="number"
-          value={portionCost}
-          onChange={(event) => setPortionCost(event.target.value)}
-          min="0.01"
-          max="99999999.99"
-          step="0.01"
-          placeholder="Ex: 18.50"
-          aria-invalid={invalidField === 'portionCost'}
-          data-testid="form-portionCost"
-        />
-      </label>
-
-      <p className={styles.hint}>
-        The suggested menu price targets 30% food cost: portion cost ÷ 0.30.
-      </p>
+      <section className={styles.ingredients} aria-labelledby="ingredients-heading">
+        <h3 id="ingredients-heading">Materii prime per porție</h3>
+        <p className={styles.hint}>
+          Alege ingredientele și cantitățile. Prețurile de achiziție se gestionează din pagina Ingrediente.
+        </p>
+        {recipeIngredients.map((ingredient, index) => {
+          const selectedIngredient = ingredients.find(
+            (item) => item.id === Number(ingredient.ingredientId)
+          )
+          return (
+            <fieldset className={styles.ingredientRow} key={index}>
+              <legend>Ingredient {index + 1}</legend>
+              <label>
+                Ingredient
+                <select
+                  value={ingredient.ingredientId}
+                  onChange={(event) =>
+                    updateRecipeIngredient(index, {
+                      ingredientId: event.target.value,
+                    })
+                  }
+                  data-testid={`form-ingredient-${index}`}
+                >
+                  <option value="">Alege ingredientul</option>
+                  {ingredients.map((item) => (
+                    <option
+                      key={item.id}
+                      value={item.id}
+                      disabled={recipeIngredients.some(
+                        (selected, selectedIndex) =>
+                          selectedIndex !== index &&
+                          Number(selected.ingredientId) === item.id
+                      )}
+                    >
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Cantitate ({selectedIngredient?.quantityUnit ?? 'g'})
+                <input
+                  type="number"
+                  value={ingredient.quantity}
+                  onChange={(event) =>
+                    updateRecipeIngredient(index, { quantity: event.target.value })
+                  }
+                  min="0.001"
+                  step="0.001"
+                  data-testid={`form-ingredient-quantity-${index}`}
+                />
+              </label>
+              {selectedIngredient && (
+                <p className={styles.ingredientPrice}>
+                  Preț catalog: {formatCurrency(selectedIngredient.purchasePrice)} / {selectedIngredient.purchaseUnit}
+                </p>
+              )}
+              <button
+                type="button"
+                className={styles.removeIngredient}
+                onClick={() => removeIngredient(index)}
+              >
+                Elimină
+              </button>
+            </fieldset>
+          )
+        })}
+        <button
+          type="button"
+          className={styles.addIngredient}
+          onClick={addIngredient}
+          disabled={recipeIngredients.length >= ingredients.length}
+          data-testid="form-add-ingredient"
+        >
+          Adaugă ingredient
+        </button>
+        {estimate && (
+          <p className={styles.estimate} data-testid="form-estimate" aria-live="polite">
+            Cost materii prime: <strong>{formatCurrency(estimate.portionCost)}</strong>
+            {' · '}
+            Preț recomandat: <strong>{formatCurrency(estimate.recommendedPrice)}</strong>
+            {' (fără TVA)'}
+          </p>
+        )}
+      </section>
 
       {showAvailability && (
         <label className={styles.checkbox}>
@@ -183,4 +290,26 @@ export default function RecipeForm({
       </button>
     </form>
   )
+}
+
+function calculateEstimate(recipeIngredients, catalog) {
+  if (recipeIngredients.length === 0) return null
+
+  let totalCost = 0
+  for (const recipeIngredient of recipeIngredients) {
+    const ingredient = catalog.find(
+      (item) => item.id === Number(recipeIngredient.ingredientId)
+    )
+    const quantity = Number(recipeIngredient.quantity)
+    if (!ingredient || !Number.isFinite(quantity) || quantity <= 0) return null
+    const divisor = ingredient.measureType === 'piece' ? 1 : 1000
+    totalCost += quantity * ingredient.purchasePrice / divisor
+  }
+
+  const costCents = Math.round(totalCost * 100)
+  const priceCents = Math.round((costCents * 100) / 30)
+  return {
+    portionCost: costCents / 100,
+    recommendedPrice: priceCents / 100,
+  }
 }

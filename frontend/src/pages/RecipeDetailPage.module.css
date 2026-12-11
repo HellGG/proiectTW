@@ -29,6 +29,15 @@
   margin: 0;
 }
 
+.ingredientList {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.ingredientList li + li {
+  margin-top: 3px;
+}
+
 .actions {
   display: flex;
   gap: 10px;

@@ -2,6 +2,9 @@ import cors from 'cors'
 import express from 'express'
 import recipesRouter from './routes/recipes.js'
 import categoriesRouter from './routes/categories.js'
+import ingredientsRouter from './routes/ingredients.js'
+import authRouter from './routes/auth.js'
+import { requireAuth } from './middleware/auth.js'
 
 const app = express()
 
@@ -12,8 +15,10 @@ app.get('/health', (req, res) => {
   res.json({ status: 'ok' })
 })
 
-app.use('/recipes', recipesRouter)
-app.use('/categories', categoriesRouter)
+app.use('/auth', authRouter)
+app.use('/recipes', requireAuth, recipesRouter)
+app.use('/categories', requireAuth, categoriesRouter)
+app.use('/ingredients', requireAuth, ingredientsRouter)
 
 app.use((req, res) => {
   res.status(404).json({ error: 'Route not found.' })

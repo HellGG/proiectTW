@@ -5,6 +5,7 @@ import {
   createRecipe,
   deleteRecipe,
   fetchCategories,
+  fetchIngredients,
   fetchRecipes,
   updateRecipe,
 } from '../api.js'
@@ -13,6 +14,7 @@ import styles from './RecipesPage.module.css'
 export default function RecipesPage() {
   const [recipes, setRecipes] = useState([])
   const [categories, setCategories] = useState([])
+  const [ingredients, setIngredients] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
@@ -20,13 +22,15 @@ export default function RecipesPage() {
     let ignore = false
     async function load() {
       try {
-        const [recipeData, categoryData] = await Promise.all([
+        const [recipeData, categoryData, ingredientData] = await Promise.all([
           fetchRecipes(),
           fetchCategories(),
+          fetchIngredients(),
         ])
         if (!ignore) {
           setRecipes(recipeData)
           setCategories(categoryData)
+          setIngredients(ingredientData)
         }
       } catch (err) {
         if (!ignore) setError(err.message)
@@ -74,7 +78,11 @@ export default function RecipesPage() {
     <div className={styles.grid}>
       <section className="panel">
         <h2>Adaugă rețeta</h2>
-        <RecipeForm categories={categories} onSubmit={handleAdd} />
+        <RecipeForm
+          categories={categories}
+          ingredients={ingredients}
+          onSubmit={handleAdd}
+        />
       </section>
       <section className="panel">
         <h2>Meniul meu</h2>

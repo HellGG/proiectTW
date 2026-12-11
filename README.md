@@ -1,5 +1,5 @@
 # Horeca Cost Controller
-A web utility for fast-casual restaurants and pubs to organize menu items, calculate food costs per portion, and monitor menu profitability. Stage 1 introduced a static HTML/CSS mockup, Stage 2 added JavaScript data logic, and Stage 3 moved the project into a React app built with Vite. The legacy mockup figures are illustrative; live estimates use each recipe's entered portion cost.
+A web utility for fast-casual restaurants and pubs to organize menu items, estimate food costs per portion, and monitor menu profitability. Stage 1 introduced a static HTML/CSS mockup, Stage 2 added JavaScript data logic, and Stage 3 moved the project into a React app built with Vite. The legacy mockup figures are illustrative.
 
 ## Data model
 | Field | Type | Notes |
@@ -8,23 +8,23 @@ A web utility for fast-casual restaurants and pubs to organize menu items, calcu
 | Available | boolean | toggled from the list, default false |
 | Course Type | fixed values | Main, Dessert, Drink |
 | Menu Category | relation | Pasta, Grill, Bar, Dessert, Starters (loaded from MariaDB) |
-| Portion Cost | decimal amount | Entered manually in RON per portion, excluding VAT |
-| Suggested Price | calculated amount | Portion cost divided by the 30% target food-cost ratio; rounded to bani |
-| Chef | relation | the owner of the item (from week 11) |
+| Portion Cost | decimal amount | Sum of recipe ingredient quantities multiplied by current catalog purchase prices |
+| Suggested Price | calculated amount | Estimated portion cost divided by the 30% target food-cost ratio; rounded to bani |
+| Owner | relation | the user who created the recipe |
 
 Sample data used across all stages:
 1. Carbonara Pasta, available=true, Main, Pasta
 2. Lamb Ribs with Citrus Glaze, available=false, Main, Grill
 3. Craft IPA Beer, available=true, Drink, Bar
 
-Each recipe can store its manually entered portion cost. The API calculates a suggested menu price at a 30% target food-cost ratio (equivalent to about 70% gross margin) and returns the estimate without persisting it. Existing recipes have no assumed cost; enter one to see the estimate. Amounts are shown in RON excluding VAT and other operating costs.
+The recipe form does not ask for a cost or selling price. Add ingredient quantities per portion; the API calculates the raw-material cost from the ingredient catalog and suggests a menu price at a 30% target food-cost ratio. Catalog prices are editable reference values, not verified live supplier quotes. Amounts are shown in RON excluding VAT and other operating costs.
 
 ## AI usage
 | Tool | Used for |
 | :--- | :--- |
 | ChatGPT | Generating initial CSS layout ideas and SQL schema structure |
 | Gemini | Brainstorming project themes and formatting the README file |
-| Copilot | Implementing the Stage 1 mockup, Stage 2 data logic, React/Vite features, and the Stage 9–10 Express/MariaDB backend |
+| Copilot | Implementing the Stage 1 mockup, Stage 2 data logic, React/Vite features, and the Stage 9–11 Express/MariaDB backend |
 
 Details per stage:
 * Stage 1: Gemini was used to map the HORECA project idea to the required TW structure and draft the README. Copilot assisted with the mockup implementation and this log; see [ai-log/etapa-01.md](ai-log/etapa-01.md).
@@ -34,6 +34,7 @@ Details per stage:
 * Stage 5: Copilot assisted with adding local recipe state, availability and deletion events, the responsive theme toggle, and documenting verification; see [ai-log/etapa-05.md](ai-log/etapa-05.md).
 * Stage 9: Copilot assisted with replacing `json-server` with an Express API, adding server-side validation and CORS, and documenting verification; see [ai-log/etapa-09.md](ai-log/etapa-09.md).
 * Stage 10: Copilot assisted with adding MariaDB persistence, category relationships, parameterized CRUD, recipe editing, and documenting verification; see [ai-log/etapa-10.md](ai-log/etapa-10.md).
+* Stage 11: Copilot assisted with bcrypt password hashing, JWT-protected recipe ownership, and React login, registration, and logout; see [ai-log/etapa-11.md](ai-log/etapa-11.md).
 
 ## How to run
 Create the root and backend environment files, then start the database:
@@ -43,6 +44,8 @@ cp .env.example .env
 cp backend/.env.example backend/.env
 docker compose up -d
 ```
+
+Before starting the API, replace the example `JWT_SECRET` in `backend/.env` with a private random value (from `backend/`, run `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`). The API refuses to start if the secret is missing or shorter than 32 characters. Never use the public example value as a real secret.
 
 Run the API and Vite app in separate terminals:
 
@@ -68,7 +71,7 @@ Plain JavaScript in [mockup/recipes.js](mockup/recipes.js) stores the sample rec
 The live app is in [frontend/](frontend/), built with Vite and React. The recipe data lives in `frontend/src/App.jsx`, and the page header and availability counter are calculated from that data. The Stage 1 styles are reused in `frontend/src/App.css`.
 
 ## Stage 4: components
-The menu is rendered from recipe data through two reusable components: [RecipeList](frontend/src/components/RecipeList.jsx) receives the whole array and renders a card for each recipe; [RecipeCard](frontend/src/components/RecipeCard.jsx) receives one recipe and the availability/deletion callbacks through props. The list uses each recipe ID as its React key and shows an explicit empty-state message when there are no recipes. Each card displays the entered portion cost and the API's suggested price and gross-margin estimate when a cost is available.
+The menu is rendered from recipe data through two reusable components: [RecipeList](frontend/src/components/RecipeList.jsx) receives the whole array and renders a card for each recipe; [RecipeCard](frontend/src/components/RecipeCard.jsx) receives one recipe and the availability/deletion callbacks through props. The list uses each recipe ID as its React key and shows an explicit empty-state message when there are no recipes. Each card displays the recorded or estimated portion cost and the API's suggested price.
 
 ## Stage 5: local state and events
 The recipe list lives in React state in `App`. Availability checkboxes and per-recipe Delete buttons update that state immutably, and the menu counters are recalculated from the current list. A button in the header switches between light and dark themes; the initial theme follows the operating-system preference. Recipe changes and the chosen theme are held only in memory and reset on refresh. Persistence and API loading are planned for later stages.
@@ -85,22 +88,37 @@ The app uses React Router for a shared layout, a menu page, a recipe detail rout
 ## Stage 9: own backend
 `json-server` and `frontend/db.json` were removed. The React app uses the Express 5 API in `backend/`, with REST routes for listing, reading, creating, updating, and deleting recipes. The server validates incoming recipe data, returns JSON errors with appropriate HTTP status codes, and enables CORS for the configured frontend origin. In Stage 9, recipe data was held in memory; Stage 10 adds MariaDB persistence.
 
-Start the backend and frontend using the commands in [How to run](#how-to-run). To check the API independently, open `http://localhost:3001/health` and run these requests from a shell:
+Start the backend and frontend using the commands in [How to run](#how-to-run). To check the API independently, open `http://localhost:3001/health`, obtain a demo token, and use it for the protected recipe and category requests:
 
 ```sh
+# No token: this request returns 401.
 curl -i http://localhost:3001/recipes
-curl -i http://localhost:3001/categories
-curl -i -X POST http://localhost:3001/recipes -H "Content-Type: application/json" -d '{"name":"Test recipe","courseType":"Main","category_id":1,"available":true}'
-curl -i http://localhost:3001/recipes/1
-curl -i -X PATCH http://localhost:3001/recipes/1 -H "Content-Type: application/json" -d '{"available":false}'
-curl -i -X DELETE http://localhost:3001/recipes/1
-curl -i -X POST http://localhost:3001/recipes -H "Content-Type: application/json" -d '{"name":""}'
+TOKEN=$(curl -s -X POST http://localhost:3001/auth/login -H "Content-Type: application/json" -d '{"email":"ana@horeca.local","parola":"parola123"}' | node -pe "JSON.parse(require('fs').readFileSync(0)).token")
+curl -i -H "Authorization: Bearer $TOKEN" http://localhost:3001/recipes
+curl -i -H "Authorization: Bearer $TOKEN" http://localhost:3001/categories
+curl -i -H "Authorization: Bearer $TOKEN" http://localhost:3001/ingredients
+# Use an ingredientId from GET /ingredients in the request below.
+RECIPE_ID=$(curl -s -X POST http://localhost:3001/recipes -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"name":"Test recipe","courseType":"Main","category_id":1,"available":true,"ingredients":[{"ingredientId":1,"quantity":100}]}' | node -pe "JSON.parse(require('fs').readFileSync(0)).id")
+curl -i -H "Authorization: Bearer $TOKEN" "http://localhost:3001/recipes/$RECIPE_ID"
+curl -i -X PATCH "http://localhost:3001/recipes/$RECIPE_ID" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"available":false}'
+curl -i -X DELETE "http://localhost:3001/recipes/$RECIPE_ID" -H "Authorization: Bearer $TOKEN"
+curl -i -X POST http://localhost:3001/recipes -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"name":""}'
 ```
 
 ## Stage 10: MariaDB and full CRUD
-MariaDB runs in Docker Compose and stores recipes, menu categories, and the demo user in three related tables. The API uses a connection pool, parameterized queries, and a `LEFT JOIN` to return each recipe's category name. Recipes survive both backend and database-container restarts. The recipe form loads categories from the API, and the detail page supports editing and deletion.
+MariaDB runs in Docker Compose and stores recipes, menu categories, and users in three related tables. The API uses a connection pool, parameterized queries, and a `LEFT JOIN` to return each recipe's category name. Recipes survive both backend and database-container restarts. The recipe form loads categories from the API, and the detail page supports editing and deletion.
 
 Use `docker compose down` to stop the database without removing its data. To reset it to the seed data, run `docker compose down -v` followed by `docker compose up -d`; this permanently deletes the project's database volume.
+
+## Stage 11: authentication with JWT
+Users can register and log in with email and password. Passwords are stored as bcrypt hashes and never returned by the API. A JWT protects recipe, category, and ingredient API routes; each recipe query uses only the authenticated user's ID from the token, so recipes are isolated by owner. The React app stores the token in `localStorage`, restores the session through `/auth/me`, protects menu/detail routes, and provides logout. Because scripts running on the page can read `localStorage`, an `httpOnly` cookie is preferable for production.
+
+Demo accounts: `ana@horeca.local` and `bogdan@horeca.local`, both with password `parola123`. The initial menu data is split between them. Registration uses `nume`, `email`, and `parola`; login uses `email` and `parola`. The JWT secret must be set privately in `backend/.env`; the value in `.env.example` is only a placeholder.
+
+## Ingredient-based portion-cost and price estimates
+The recipe form requires at least one ingredient and its per-portion quantity. The app converts grams to kilograms and milliliters to liters, multiplies each quantity by the catalog purchase price, sums the line costs, and divides the total by the 30% target food-cost ratio for a suggested selling price. For example, 180 g of halibut at 150 RON/kg costs 27 RON before any garnish; the suggested price for that cost alone is 90 RON, excluding VAT and other operating costs.
+
+Open the authenticated **Ingrediente** page to correct each reference purchase price to your supplier's actual price or add catalog items. The seeded values are illustrative references, not verified supplier quotes. Existing demo recipes and the saved halibut recipe are seeded with ingredient quantities. With the current reference prices, Carbonara's seeded portion costs 9.43 RON; older recipes without ingredient associations retain a clearly identified category/course fallback until ingredients are added while editing. Both the UI and API require ingredient breakdowns for newly created recipes. The detail page shows the cost of each ingredient.
 
 ## Status
 - [x] Stage 1: static HTML/CSS mockup
@@ -113,7 +131,7 @@ Use `docker compose down` to stop the database without removing its data. To res
 - [x] Stage 8: routing and detail page
 - [x] Stage 9: Express server
 - [x] Stage 10: MariaDB and full CRUD
-- [ ] Stage 11: authentication with JWT
+- [x] Stage 11: authentication with JWT
 
 ## Stage 1 Verification Table
 | ID | Requirement | Where (permalink) | How to check |
@@ -230,3 +248,16 @@ Use `docker compose down` to stop the database without removing its data. To res
 | S10-R7 | Compose starts the database and volume reset restores seed data | [docker-compose.yml](docker-compose.yml), [database/schema.sql](database/schema.sql) | run `docker compose up -d`; use `down -v` only to intentionally reset |
 | S10-R8 | README Stage 10 section and AI log are present | [README.md](README.md), [ai-log/etapa-10.md](ai-log/etapa-10.md) | read |
 | S10-R9 | Stage 10 commit is published | GitHub repository | publish the commit and verify it appears in history |
+
+## Stage 11 Verification Table
+| ID | Requirement | Where (permalink) | How to check |
+| :--- | :--- | :--- | :--- |
+| S11-R1 | Registration stores a bcrypt hash and does not return it | [backend/src/routes/auth.js](backend/src/routes/auth.js), [database/schema.sql](database/schema.sql) | register, then inspect `users.password_hash` |
+| S11-R2 | Invalid login returns 401 with one generic message | [backend/src/routes/auth.js](backend/src/routes/auth.js) | try a wrong password and an unknown email |
+| S11-R3 | Recipe routes require a valid Bearer token | [backend/src/app.js](backend/src/app.js), [backend/src/middleware/auth.js](backend/src/middleware/auth.js) | request `/recipes` without a token and with an invalid token |
+| S11-R4 | Users see separate recipe lists | [backend/src/routes/recipes.js](backend/src/routes/recipes.js), [database/schema.sql](database/schema.sql) | log in as Ana and Bogdan |
+| S11-R5 | Other users' recipes return 404 on read, update, and delete | [backend/src/routes/recipes.js](backend/src/routes/recipes.js) | use one account's token on the other account's recipe |
+| S11-R6 | Recipe ownership comes only from `req.user.id` | [backend/src/routes/recipes.js](backend/src/routes/recipes.js) | search for `DEMO_USER_ID` and client-supplied `user_id` |
+| S11-R7 | Refresh restores login; logout clears the session | [frontend/src/auth/AuthContext.jsx](frontend/src/auth/AuthContext.jsx), [frontend/src/components/Layout.jsx](frontend/src/components/Layout.jsx) | refresh after login, then select Ieșire |
+| S11-R8 | README and AI log document Stage 11 | [README.md](README.md), [ai-log/etapa-11.md](ai-log/etapa-11.md) | read |
+| S11-R9 | Stage 11 implementation is published | GitHub repository | publish the commit and verify it appears in history |

@@ -3,6 +3,7 @@ export const COURSE_TYPES = ['Main', 'Dessert', 'Drink']
 const NAME_MAX_LENGTH = 100
 const MAX_ID = 4294967295
 const MAX_PORTION_COST = 99999999.99
+const MAX_INGREDIENT_QUANTITY = 999999999
 
 export function validateRecipe(body, { partial = false } = {}) {
   const errors = []
@@ -66,6 +67,49 @@ export function validateRecipe(body, { partial = false } = {}) {
       errors.push('category_id must be a positive integer or null.')
     } else {
       data.category_id = categoryId
+    }
+  }
+
+  if (body.ingredients !== undefined) {
+    if (!Array.isArray(body.ingredients) || body.ingredients.length === 0) {
+      errors.push('ingredients must contain at least one ingredient.')
+    } else {
+      const seenIngredientIds = new Set()
+      const ingredients = []
+
+      for (const ingredient of body.ingredients) {
+        const ingredientId = ingredient?.ingredientId
+        const quantity = ingredient?.quantity
+        if (
+          !Number.isSafeInteger(ingredientId) ||
+          ingredientId <= 0 ||
+          ingredientId > MAX_ID
+        ) {
+          errors.push('Each ingredient must have a valid ingredientId.')
+          continue
+        }
+        if (seenIngredientIds.has(ingredientId)) {
+          errors.push('An ingredient may only be listed once per recipe.')
+          continue
+        }
+        if (
+          typeof quantity !== 'number' ||
+          !Number.isFinite(quantity) ||
+          quantity <= 0 ||
+          quantity > MAX_INGREDIENT_QUANTITY ||
+          Number(quantity.toFixed(3)) !== quantity
+        ) {
+          errors.push('Each ingredient quantity must be positive with at most 3 decimal places.')
+          continue
+        }
+
+        seenIngredientIds.add(ingredientId)
+        ingredients.push({ ingredientId, quantity })
+      }
+
+      if (ingredients.length === body.ingredients.length) {
+        data.ingredients = ingredients
+      }
     }
   }
 

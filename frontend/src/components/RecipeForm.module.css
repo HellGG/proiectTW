@@ -19,6 +19,62 @@
   line-height: 1.4;
 }
 
+.ingredients {
+  display: grid;
+  gap: 12px;
+  padding-top: 5px;
+}
+
+.ingredients h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.ingredientRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(120px, 0.55fr) auto;
+  align-items: end;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+
+.ingredientRow legend {
+  padding: 0 5px;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.ingredientPrice {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.form .removeIngredient,
+.form .addIngredient {
+  padding: 0 12px;
+  font-size: 0.85rem;
+}
+
+.form .removeIngredient {
+  background: var(--surface-raised);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.estimate {
+  margin: 0;
+  padding: 12px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  line-height: 1.5;
+}
+
 .form input,
 .form select {
   width: 100%;
@@ -63,4 +119,10 @@
   height: 18px;
   padding: 0;
   accent-color: var(--accent);
+}
+
+@media (max-width: 520px) {
+  .ingredientRow {
+    grid-template-columns: 1fr;
+  }
 }

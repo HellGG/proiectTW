@@ -55,25 +55,17 @@ export default function RecipeCard({
 
       <div className={styles.pricing} data-testid="item-pricing">
         <div>
-          <span>Cost / portion</span>
-          <strong>
-            {recipe.portionCost === null
-              ? 'Not set'
-              : formatCurrency(recipe.portionCost)}
-          </strong>
+          <span>Estimated cost / portion</span>
+          <strong>{formatCurrency(recipe.estimatedPortionCost)}</strong>
         </div>
         <div>
-          <span>Suggested price</span>
-          <strong>
-            {recipe.recommendedPrice === null
-              ? 'Add cost to estimate'
-              : formatCurrency(recipe.recommendedPrice)}
-          </strong>
+          <span>Estimated price</span>
+          <strong>{formatCurrency(recipe.recommendedPrice)}</strong>
         </div>
         <small>
-          {recipe.recommendedPrice === null
-            ? 'Prices exclude VAT.'
-            : `${recipe.targetFoodCostPercent}% food cost · ${recipe.grossMarginPercent}% gross margin · excl. VAT`}
+          {recipe.pricingMethod === 'ingredients'
+            ? `Ingredient estimate · ${recipe.targetFoodCostPercent}% food cost · excl. VAT`
+            : `Category fallback · add ingredients for accurate costing`}
         </small>
       </div>
 
